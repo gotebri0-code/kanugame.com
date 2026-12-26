@@ -1,0 +1,380 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Jay Gopal City: Aditya Family Open World</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0f172a; font-family: 'Inter', sans-serif;
+      touch-action: none;
+    }
+    #game-canvas { display: block; width: 100%; height: 100%; }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+    }
+    .btn-pop {
+      transition: transform 0.12s ease, background-color 0.15s ease;
+      cursor: pointer;
+    }
+    .btn-pop:active { transform: scale(0.92); }
+    #joystick-base {
+      position: relative; width: 104px; height: 104px; border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.58); border: 2px solid rgba(255, 255, 255, 0.25);
+      touch-action: none;
+    }
+    #joystick-knob {
+      position: absolute; left: 50%; top: 50%; width: 42px; height: 42px;
+      margin-left: -21px; margin-top: -21px; border-radius: 9999px;
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.55);
+      border: 2px solid rgba(255, 255, 255, 0.7);
+      pointer-events: none;
+    }
+    #minimap {
+      width: 112px; height: 112px; border-radius: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      background: rgba(15, 23, 42, 0.85);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Error / Context Lost Overlay -->
+  <div id="error-overlay" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-4">
+    <div class="glass max-w-md w-full rounded-2xl p-6 text-center space-y-3">
+      <div class="text-2xl font-black text-amber-400">Graphics Recovery</div>
+      <p id="error-text" class="text-sm text-slate-300">WebGL context interrupted.</p>
+      <button id="btn-reload" class="btn-pop w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 font-bold text-slate-950">
+        Reload Game
+      </button>
+    </div>
+  </div>
+
+  <!-- Top HUD -->
+  <div class="fixed top-2 left-2 right-2 z-20 flex items-start justify-between gap-2 pointer-events-none">
+    <!-- Left: Zone, Wallet & Time -->
+    <div class="glass rounded-2xl px-3 py-2 pointer-events-auto flex flex-col gap-1">
+      <div class="flex items-center gap-2 text-xs font-extrabold">
+        <span id="hud-zone" class="text-sky-300">Jay Gopal City</span>
+        <span class="text-slate-400">•</span>
+        <span id="hud-time" class="text-amber-300">Day 1 10:00</span>
+      </div>
+      <div class="flex items-center gap-3 text-[11px] font-semibold text-slate-200">
+        <span>₹<b id="hud-cash" class="text-emerald-400">50000</b></span>
+        <span>Bag: <b id="hud-bag" class="text-purple-300">0</b></span>
+        <span>Score: <b id="hud-score" class="text-yellow-300">0</b></span>
+      </div>
+    </div>
+
+    <!-- Right: Compact Side Dock -->
+    <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+      <div class="flex items-center gap-1">
+        <button id="btn-sky" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold">🌅 Sky</button>
+        <button id="btn-dinner" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold">🍽️ Dinner</button>
+        <button id="btn-follow" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold text-rose-300">Foll:OFF</button>
+        <button id="btn-radio" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold">📻</button>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="btn-mall" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold text-emerald-300">🛍️ Mall</button>
+        <button id="btn-travel" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold text-sky-300">🚡 Travel</button>
+        <button id="btn-controls" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold text-cyan-200">🎮 Keys</button>
+        <button id="btn-download" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold text-lime-300">💾 Save</button>
+        <button id="btn-copy" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold text-fuchsia-300">📋 Copy</button>
+        <button id="btn-phone" class="btn-pop glass px-2 py-1 rounded-xl text-[11px] font-bold text-amber-300">📱</button>
+      </div>
+      <canvas id="minimap" width="112" height="112"></canvas>
+    </div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 glass px-4 py-1.5 rounded-full text-xs font-bold text-amber-200 opacity-0 transition-opacity duration-300 pointer-events-none">
+    Welcome to Jay Gopal City!
+  </div>
+
+  <!-- Context Prompt -->
+  <div id="prompt-box" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-20 glass px-4 py-2 rounded-2xl text-xs font-extrabold text-white border-sky-400/60 pointer-events-none">
+    Press E to Interact
+  </div>
+
+  <!-- Bottom Family Switcher + Controls -->
+  <div class="fixed bottom-2 left-2 right-2 z-20 flex items-end justify-between gap-2 pointer-events-none">
+    <!-- Left: Joystick -->
+    <div class="pointer-events-auto flex flex-col items-center gap-1">
+      <div id="joystick-base">
+        <div id="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- Center: 7 Family Members -->
+    <div id="family-bar" class="pointer-events-auto glass rounded-2xl px-2 py-1.5 flex items-center gap-1 overflow-x-auto max-w-[54vw]"></div>
+
+    <!-- Right: Action Buttons -->
+    <div class="pointer-events-auto flex flex-col gap-1.5">
+      <button id="btn-action" class="btn-pop px-3 py-2 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs shadow-lg">E Action</button>
+      <div class="flex gap-1">
+        <button id="btn-alt-up" class="btn-pop glass px-2 py-1.5 rounded-xl text-[11px] font-bold text-sky-200">▲</button>
+        <button id="btn-alt-down" class="btn-pop glass px-2 py-1.5 rounded-xl text-[11px] font-bold text-sky-200">▼</button>
+        <button id="btn-roof" class="btn-pop glass px-2 py-1.5 rounded-xl text-[11px] font-bold">Roof</button>
+        <button id="btn-exit" class="btn-pop glass px-2 py-1.5 rounded-xl text-[11px] font-bold text-rose-300">Exit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls Help Modal -->
+  <div id="controls-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-3">
+    <div class="glass max-w-sm w-full rounded-3xl p-4 space-y-2.5 text-xs">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-black text-cyan-300">Game Controls</h2>
+        <button id="btn-close-controls" class="btn-pop px-3 py-1 rounded-xl bg-slate-700 font-bold">Close</button>
+      </div>
+      <div class="space-y-1.5 text-slate-200">
+        <div><b>WASD / Arrows / Joystick:</b> Move, Drive & Fly</div>
+        <div><b>Drag Screen:</b> Orbit Camera</div>
+        <div><b>1 - 7:</b> Switch Aditya, Mummy, Papa, Dadi, Didi, Bhai, Dada</div>
+        <div><b>E / E Action:</b> Drive Car, Fly Jet, Shop Mall, Ride Cable Car</div>
+        <div><b>Shift+E / Roof:</b> Roof-Ride any family car</div>
+        <div><b>Space / C or ▲ / ▼:</b> Jet Climb & Descend</div>
+        <div><b>F / Exit:</b> Hop out of vehicle or roof</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mega Mall Modal -->
+  <div id="mall-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-3">
+    <div class="glass max-w-lg w-full rounded-3xl p-4 space-y-3 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-black text-emerald-300">Jay Gopal Mega Mall</h2>
+          <p class="text-[11px] text-slate-300">Wallet: ₹<span id="mall-cash">50000</span> • Bag: <span id="mall-bag">0</span></p>
+        </div>
+        <div class="flex gap-1.5">
+          <button id="btn-buy-all" class="btn-pop px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">Buy All</button>
+          <button id="btn-close-mall" class="btn-pop px-3 py-1.5 rounded-xl bg-slate-700 text-white font-bold text-xs">Close</button>
+        </div>
+      </div>
+      <div id="mall-list" class="grid grid-cols-2 gap-2 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Travel Modal -->
+  <div id="travel-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-3">
+    <div class="glass max-w-sm w-full rounded-3xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-black text-sky-300">Travel Hub</h2>
+        <button id="btn-close-travel" class="btn-pop px-3 py-1 rounded-xl bg-slate-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="space-y-2 text-xs">
+        <button data-zone="city" class="travel-btn btn-pop w-full py-2.5 px-3 rounded-2xl bg-sky-500/20 border border-sky-400/40 text-left font-bold">🏙️ Jay Gopal City (Mansion & Mega Mall)</button>
+        <button data-zone="kashmir" class="travel-btn btn-pop w-full py-2.5 px-3 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 text-left font-bold">🚡 Kashmir Snow Valley (Cable Car / Flight)</button>
+        <button data-zone="yavatmal" class="travel-btn btn-pop w-full py-2.5 px-3 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-left font-bold">🚂 Yavatmal Express Station (Vidarbha)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phone & Episodes Modal -->
+  <div id="phone-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-3">
+    <div class="glass max-w-sm w-full rounded-3xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-black text-amber-300">Aditya Phone • Episodes</h2>
+        <button id="btn-close-phone" class="btn-pop px-3 py-1 rounded-xl bg-slate-700 text-xs font-bold">Close</button>
+      </div>
+      <div class="space-y-2 text-xs">
+        <button class="ep-btn btn-pop w-full py-2 px-3 rounded-2xl bg-white/10 text-left font-bold" data-ep="Ep 1: Morning Chai at Aditya Mansion">🎬 Ep 1: Morning Chai at Aditya Mansion</button>
+        <button class="ep-btn btn-pop w-full py-2 px-3 rounded-2xl bg-white/10 text-left font-bold" data-ep="Ep 2: Mega Mall Shopping Spree">🎬 Ep 2: Mega Mall Shopping Spree</button>
+        <button class="ep-btn btn-pop w-full py-2 px-3 rounded-2xl bg-white/10 text-left font-bold" data-ep="Ep 3: Cable Car Ride to Kashmir">🎬 Ep 3: Cable Car Ride to Kashmir</button>
+        <button class="ep-btn btn-pop w-full py-2 px-3 rounded-2xl bg-white/10 text-left font-bold" data-ep="Ep 4: Evening Family Dinner Recall">🎬 Ep 4: Evening Family Dinner Recall</button>
+        <button id="btn-minigame" class="btn-pop w-full py-2 px-3 rounded-2xl bg-emerald-500 text-slate-950 font-black">🍦 Play Amul Snack Rush (+₹1500)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ---------- Error & Context Handling ----------
+      const errorOverlay = document.getElementById('error-overlay');
+      const errorText = document.getElementById('error-text');
+      document.getElementById('btn-reload').addEventListener('click', () => location.reload());
+      function showError(msg) {
+        errorText.textContent = msg;
+        errorOverlay.classList.remove('hidden');
+      }
+      window.addEventListener('error', (e) => {
+        if (e && e.message) console.warn('Runtime notice:', e.message);
+      });
+
+      // ---------- Toast Helper ----------
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function toast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('opacity-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.add('opacity-0'), 2400);
+      }
+
+      // ---------- Game State ----------
+      const FAMILY_SPECS = [
+        { id: 'aditya', key: '1', name: 'Aditya', shirt: 0x2563eb, pants: 0x1e293b, skin: 0xf1c27d, hair: 0x0f172a, scale: 1.0, home: [-44, 0, -26] },
+        { id: 'mummy', key: '2', name: 'Mummy', shirt: 0xec4899, pants: 0x831843, skin: 0xf3c68f, hair: 0x1e1b4b, scale: 0.96, home: [-38, 0, -26] },
+        { id: 'papa', key: '3', name: 'Papa', shirt: 0x0ea5e9, pants: 0x334155, skin: 0xe5b87b, hair: 0x1f2937, scale: 1.04, home: [-32, 0, -26] },
+        { id: 'dadi', key: '4', name: 'Dadi', shirt: 0xf59e0b, pants: 0x92400e, skin: 0xe9be8a, hair: 0xe2e8f0, scale: 0.92, home: [-44, 0, -19] },
+        { id: 'didi', key: '5', name: 'Didi', shirt: 0xa855f7, pants: 0x312e81, skin: 0xf4c794, hair: 0x1e1b4b, scale: 0.97, home: [-38, 0, -19] },
+        { id: 'bhai', key: '6', name: 'Bhai', shirt: 0x10b981, pants: 0x064e3b, skin: 0xf0c082, hair: 0x0f172a, scale: 0.92, home: [-32, 0, -19] },
+        { id: 'dada', key: '7', name: 'Dada', shirt: 0xf8fafc, pants: 0x475569, skin: 0xe3b47e, hair: 0xcbd5e1, scale: 1.01, home: [-48, 0, -22] }
+      ];
+
+      const EXTRA_NPCS = [
+        { name: 'Nirmay', shirt: 0xf97316, pants: 0x1e293b, skin: 0xf0c082, hair: 0x0f172a, scale: 0.98, pos: [18, 0, 22] },
+        { name: 'Devanshi', shirt: 0xf43f5e, pants: 0x4c0519, skin: 0xf3c68f, hair: 0x1e1b4b, scale: 0.95, pos: [24, 0, 22] },
+        { name: 'Ananya', shirt: 0x14b8a6, pants: 0x134e4a, skin: 0xf2c48c, hair: 0x111827, scale: 0.95, pos: [44, 0, 22] },
+        { name: 'Rohan', shirt: 0x6366f1, pants: 0x1e1b4b, skin: 0xe8ba82, hair: 0x0f172a, scale: 1.0, pos: [-10, 0, 24] },
+        { name: 'Meera', shirt: 0xeab308, pants: 0x713f12, skin: 0xf1c27d, hair: 0x1e1b4b, scale: 0.94, pos: [72, 0, 18] },
+        { name: 'Kabir', shirt: 0x22c55e, pants: 0x14532d, skin: 0xe7b980, hair: 0x0f172a, scale: 1.02, pos: [-75, 0, 20] }
+      ];
+
+      const SHOP_CATALOG = [
+        { id: 'chai', name: 'Masala Chai Set', price: 250, icon: '☕' },
+        { id: 'amul', name: 'Amul Ice Cream Tub', price: 450, icon: '🍨' },
+        { id: 'ps5', name: 'PS5 Controller', price: 5500, icon: '🎮' },
+        { id: 'saree', name: 'Vidarbha Silk Saree', price: 4200, icon: '👘' },
+        { id: 'kurta', name: 'Royal Kurta Set', price: 2800, icon: '🧥' },
+        { id: 'drone', name: 'Kashmir Vlog Drone', price: 8500, icon: '🛸' }
+      ];
+
+      const RADIO_STATIONS = ['Jay Gopal FM', 'Vidarbha Beats', 'Kashmir Chill', 'Family Cinema OST'];
+
+      const state = {
+        activeIndex: 0,
+        cash: 50000,
+        bag: 0,
+        score: 0,
+        zone: 'city',
+        followFamily: false,
+        isEveningDinner: false,
+        goldenHour: false,
+        radioIndex: 0,
+        simMinutes: 600, // 10:00
+        inVehicle: null,
+        onRoof: null,
+        flyingJet: false,
+        camYaw: 0,
+        camPitch: 0.42
+      };
+
+      // ---------- Three.js Setup ----------
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.setClearColor(0x7dd3fc, 1);
+
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        showError('WebGL context lost. Click reload to restore Jay Gopal City.');
+      });
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0xbae6fd, 0.0022);
+
+      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 900);
+
+      // Lighting
+      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 1.05);
+      scene.add(hemiLight);
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+      sunLight.position.set(95, 150, 75);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      scene.add(sunLight);
+
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      // Helpers
+      function makeBox(w, h, d, color, x, y, z, parent = worldGroup, castShadow = true) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.08 })
+        );
+        mesh.position.set(x, y, z);
+        mesh.castShadow = castShadow;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+        return mesh;
+      }
+
+      function addSign(text, w, h, x, y, z, rotY = 0, bg = '#0f172a', fg = '#fde047') {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.strokeStyle = fg;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(6, 6, c.width - 12, c.height - 12);
+        ctx.fillStyle = fg;
+        ctx.font = 'bold 46px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, c.width / 2, c.height / 2);
+        const tex = new THREE.CanvasTexture(c);
+        const plane = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+        );
+        plane.position.set(x, y, z);
+        plane.rotation.y = rotY;
+        worldGroup.add(plane);
+        return plane;
+      }
+
+      // Build a large house with front gate, compound wall, kitchen, bathroom & living room TV
+      function buildDetailedHouse(w, d, h, wallColor, roofColor, gateColor, x, z, label) {
+        const house = new THREE.Group();
+        const frontZ = z + d / 2;
+
+        // Main walls (left, right, back, and split front around doorway)
+        makeBox(1.2, h, d, wallColor, x - w / 2 + 0.6, h / 2, z);
+        makeBox(1.2, h, d, wallColor, x + w / 2 - 0.6, h / 2, z);
+        makeBox(w, h, 1.2, wallColor, x, h / 2, z - d / 2 + 0.6);
+        makeBox(w * 0.36, h, 1.2, wallColor, x - w * 0.32, h / 2, frontZ - 0.6);
+        makeBox(w * 0.36, h, 1.2, wallColor, x + w * 0.32, h / 2, frontZ - 0.6);
+        makeBox(w * 0.28, h * 0.25, 1.2, wallColor, x, h * 0.875, frontZ - 0.6);
+
+        // Roof & glowing porch lamp
+        makeBox(w + 2.5, 2.4, d + 2.5, roofColor, x, h + 1.2, z);
+        const porchLamp = makeBox(1.1, 1.1, 1.1, 0xfef08a, x, h - 0.8, frontZ + 1.2);
+        porchLamp.material.emissive = new THREE.Color(0xf59e0b);
+
+        // Compound wall & animated-style front gate pillars + gate bars
+        const yardD = 12;
+        makeBox(1.0, 3.2, yardD, 0xe2e8f0, x - w / 2 - 1.5, 1.6, z + yardD / 2 - 2);
+        makeBox(1.0, 3.2, yardD, 0xe2e8f0, x + w / 2 + 1.5, 1.6, z + yardD / 2 - 2);
+        makeBox(w * 0.34, 3.2, 1.0, 0xe2e8f0, x - w * 0.34, 1.6, frontZ + 7.5);
+        makeBox(w * 0.34, 3.2, 1.0, 0xe2e8f0, x + w * 0.34, 1.6, frontZ + 7.5);
+        makeBox(1.6, 5.2, 1.6, gateColor, x - w * 0.16, 2.6, frontZ + 7.5);
+        makeBox(1.6, 5.2, 1.6, gateColor, x + w * 0.16, 2.6, frontZ + 7.5);
+        makeBox(w * 0.26, 3.4, 0.55, gateColor, x, 1.8, frontZ + 7.5);
+
+        // Interior Kitchen (counter, stove, fridge)
+        makeBox(w * 0.32, 2.2, 2.4, 0x94a3b8, x - w * 0.28, 1.1, z - d * 0.28);
+        makeBox(2.2, 4.6, 2.2, 0xf1f5f9, x - w * 0.4, 2.3, z - d * 0.36);
+
+        // Interior Bathroom (partition wall, tub, sink)
+        makeBox(0.7, h * 0.75, d * 0.42, 0xcbd5e1, x + w * 0.15, h * 0.3
+        
